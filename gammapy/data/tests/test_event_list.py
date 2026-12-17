@@ -11,6 +11,8 @@ from regions import CircleSkyRegion, RectangleSkyRegion
 from gammapy.data import GTI, EventList, Observation, FixedPointingInfo
 from gammapy.maps import MapAxis, WcsGeom
 from gammapy.utils.testing import mpl_plot_check, requires_data
+from gammapy.visualization.plotters import BasePlotter
+from gammapy.visualization.plotters.data import EventListPlotter
 
 
 class TestEventListBasic:
@@ -58,6 +60,45 @@ def test_validation(simple_event_table):
     del bad["ENERGY"]
     with pytest.raises(KeyError):
         EventList(bad)
+
+
+class RecordingPlotter(EventListPlotter):
+    """Plotter recording the arguments of `plot_energy` instead of plotting."""
+
+    def plot_energy(self, events, ax=None, **kwargs):
+        self.call = (events, ax, kwargs)
+        return ax
+
+
+def test_plotter_default(simple_event_table):
+    events = EventList(simple_event_table)
+    assert type(events.plotter) is EventListPlotter
+    assert events.plotter is events.plotter
+
+
+def test_plotter_custom(simple_event_table):
+    events = EventList(simple_event_table)
+    events.plotter = RecordingPlotter()
+
+    ax = events.plot_energy(ax="ax", color="red")
+
+    assert ax == "ax"
+    assert events.plotter.call == (events, "ax", {"color": "red"})
+
+
+@pytest.mark.parametrize("value", [None, BasePlotter(), "plotter"])
+def test_plotter_invalid(simple_event_table, value):
+    events = EventList(simple_event_table)
+    with pytest.raises(TypeError):
+        events.plotter = value
+
+
+def test_plotter_derived(simple_event_table):
+    events = EventList(simple_event_table)
+    events.plotter = RecordingPlotter()
+
+    assert type(events.select_row_subset([0, 1]).plotter) is EventListPlotter
+    assert type(events.copy().plotter) is RecordingPlotter
 
 
 @requires_data()

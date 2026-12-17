@@ -75,12 +75,7 @@ class EventListPlotter(BasePlotter):
         )
 
     def _counts_image(self, events, allsky=False):
-        """Smoothed counts map of the events.
-
-        This duplicates ``EventList._counts_image``, which is also used by
-        ``Observation.peek``. A future ``ObservationPlotter`` should use this
-        version once the plotting code is removed from `~gammapy.data.EventList`.
-        """
+        """Smoothed counts map of the events."""
         m = WcsNDMap(self._counts_geom(events, allsky=allsky))
         m.fill_by_coord(events.radec)
         return m.smooth(width=0.5)

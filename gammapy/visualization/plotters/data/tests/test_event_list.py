@@ -11,7 +11,6 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import QuadMesh
 from matplotlib.colors import LogNorm
 from matplotlib.container import ErrorbarContainer
-from matplotlib.testing.decorators import check_figures_equal
 from gammapy.data import EventList
 from gammapy.utils.testing import mpl_plot_check, requires_data
 from gammapy.visualization.plotters.data import EventListPlotter
@@ -160,22 +159,6 @@ def test_rc_params_applied(pointed_events, method):
 
     assert ax.yaxis.label.get_fontsize() == 20
     assert matplotlib.rcParams["axes.labelsize"] == default_size
-
-
-@pytest.mark.parametrize("method", HIST_METHODS)
-@check_figures_equal(extensions=["png"])
-def test_matches_eventlist(pointed_events, method, fig_test, fig_ref):
-    getattr(EventListPlotter(), method)(pointed_events, ax=fig_test.add_subplot())
-    getattr(pointed_events, method)(ax=fig_ref.add_subplot())
-
-
-@check_figures_equal(extensions=["png"])
-def test_plot_image_matches_eventlist(pointed_events, fig_test, fig_ref):
-    plotter = EventListPlotter()
-    geom = plotter._counts_geom(pointed_events)
-
-    plotter.plot_image(pointed_events, ax=fig_test.add_subplot(projection=geom.wcs))
-    pointed_events.plot_image(ax=fig_ref.add_subplot(projection=geom.wcs))
 
 
 @requires_data()

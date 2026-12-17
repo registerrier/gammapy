@@ -518,10 +518,11 @@ class Observation:
                 ax.set_title("Rad max")
 
             if name == "events":
-                m = self.events._counts_image(allsky=False)
+                plotter = self.events.plotter
+                geom = plotter._counts_geom(self.events, allsky=False)
                 ax.remove()
-                ax = fig.add_subplot(nrows, ncols, idx + 1, projection=m.geom.wcs)
-                m.plot(ax=ax, stretch="sqrt", vmin=0, add_cbar=True)
+                ax = fig.add_subplot(nrows, ncols, idx + 1, projection=geom.wcs)
+                plotter.plot_image(self.events, ax=ax, vmin=0, add_cbar=True)
                 ax.set_title("Events")
 
             if name is None:
