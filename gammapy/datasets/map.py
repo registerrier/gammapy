@@ -2114,82 +2114,60 @@ class MapDataset(Dataset):
         dataset : `~gammapy.datasets.MapDataset` or `~gammapy.datasets.SpectrumDataset`
             Downsampled map dataset.
         """
-        if axis_name not in [None, "energy", "energy_true"]:
+
+        def downsample_or_copy(downsample_maps, factor, axis_name, maps_options):
+            for key in downsample_maps:
+                map_, options = getattr(self, key), maps_options[key]
+                result = {}
+                if map_ is not None:
+                    result[key] = map_.downsample(
+                        factor=factor, axis_name=axis_name, **options
+                    )
+                else:
+                    result[key] = map_.copy()
+
+        _maps_options = {
+            "counts": {"preserve_counts": True, "weights": self.mask_safe},
+            "background": {"preserve_counts": True, "weights": self.mask_safe},
+            "exposure": {"preserve_counts": False},
+            "edisp": {},
+            "psf": {},
+            "mask_safe": {"preserve_counts": False},
+            "mask_fit": {"preserve_counts": False},
+        }
+
+        if axis_name is None:
+            downsample_maps = [
+                "counts",
+                "background",
+                "exposure",
+                "mask_safe",
+                "mask_fit",
+            ]
+        elif axis_name == "energy":
+            downsample_maps = ["counts", "background", "mask_safe", "mask_fit"]
+            if isinstance(self.edisp, EDispKernelMap):
+                downsample_maps.append("edisp")
+                _maps_options["edisp"] = {"weights": self.mask_safe_edisp}
+        elif axis_name == "energy_true":
+            downsample_maps = ["exposure", "edisp", "psf"]
+        else:
             raise ValueError(
                 f"Invalid 'axis_name': {axis_name}. "
                 "Possible options are: 'energy', 'energy_true', or None."
             )
 
-        name = make_name(name)
+        if self.stat_type == "wstat":
+            downsample_maps.remove("background")
 
-        kwargs = {"gti": self.gti, "name": name, "meta_table": self.meta_table}
+        kwargs = {
+            "gti": self.gti,
+            "name": make_name(name),
+            "meta_table": self.meta_table,
+        }
 
-        if self.counts is not None:
-            if axis_name in [None, "energy"]:
-                kwargs["counts"] = self.counts.downsample(
-                    factor=factor,
-                    preserve_counts=True,
-                    axis_name=axis_name,
-                    weights=self.mask_safe,
-                )
-            else:
-                kwargs["counts"] = self.counts.copy()
-
-        if self.exposure is not None:
-            if axis_name in [None, "energy_true"]:
-                kwargs["exposure"] = self.exposure.downsample(
-                    factor=factor, preserve_counts=False, axis_name=axis_name
-                )
-            else:
-                kwargs["exposure"] = self.exposure.copy()
-
-        if self.background is not None and self.stat_type == "cash":
-            if axis_name in [None, "energy"]:
-                kwargs["background"] = self.background.downsample(
-                    factor=factor,
-                    preserve_counts=True,
-                    axis_name=axis_name,
-                    weights=self.mask_safe,
-                )
-            else:
-                kwargs["background"] = self.background.copy()
-
-        if self.edisp is not None:
-            if (
-                axis_name in ["energy", "energy_true"]
-                and axis_name in self.edisp.downsample_axes
-            ):
-                edisp_weights = None
-                if axis_name == "energy":
-                    edisp_weights = self.mask_safe_edisp
-
-                kwargs["edisp"] = self.edisp.downsample(
-                    factor=factor, axis_name=axis_name, weights=edisp_weights
-                )
-            else:
-                kwargs["edisp"] = self.edisp.copy()
-
-        if self.psf is not None:
-            if axis_name in ["energy_true"]:
-                kwargs["psf"] = self.psf.downsample(factor=factor, axis_name=axis_name)
-            else:
-                kwargs["psf"] = self.psf.copy()
-
-        if self.mask_safe is not None:
-            if axis_name in [None, "energy"]:
-                kwargs["mask_safe"] = self.mask_safe.downsample(
-                    factor=factor, preserve_counts=False, axis_name=axis_name
-                )
-            else:
-                kwargs["mask_safe"] = self.mask_safe.copy()
-
-        if self.mask_fit is not None:
-            if axis_name in [None, "energy"]:
-                kwargs["mask_fit"] = self.mask_fit.downsample(
-                    factor=factor, preserve_counts=False, axis_name=axis_name
-                )
-            else:
-                kwargs["mask_fit"] = self.mask_fit.copy()
+        results = downsample_or_copy(downsample_maps, factor, None, _maps_options)
+        kwargs.update(results)
 
         return self.__class__(**kwargs)
 
