@@ -2116,7 +2116,13 @@ class MapDataset(Dataset):
         """
 
         def filter_missing_maps(map_list):
-            return [_ for _ in map_list if getattr(self, _) is not None]
+            return [key for key in map_list if getattr(self, key) is not None]
+
+        if axis_name not in [None, "energy", "energy_true"]:
+            raise ValueError(
+                f"Invalid 'axis_name': {axis_name}. "
+                "Possible options are: 'energy', 'energy_true', or None."
+            )
 
         downsample_options = {
             "counts": {"preserve_counts": True, "weights": self.mask_safe},
@@ -2134,7 +2140,7 @@ class MapDataset(Dataset):
         energy_true_maps = filter_missing_maps(["exposure"])
         irf_maps = filter_missing_maps(["edisp", "psf"])
 
-        if self.stat_type not in ["cash", "cstat"]:
+        if self.stat_type not in ["cash", "cstat"] and "background" in energy_maps:
             energy_maps.remove("background")
 
         all_maps = energy_maps + energy_true_maps + irf_maps
@@ -2144,17 +2150,12 @@ class MapDataset(Dataset):
         elif axis_name == "energy":
             downsample_maps = energy_maps
             if isinstance(self.edisp, EDispKernelMap):
-                downsample_maps.append("edisp")
+                downsample_maps = energy_maps + ["edisp"]
                 downsample_options["edisp"] = {"weights": self.mask_safe_edisp}
         elif axis_name == "energy_true":
-            downsample_maps = energy_true_maps
-        else:
-            raise ValueError(
-                f"Invalid 'axis_name': {axis_name}. "
-                "Possible options are: 'energy', 'energy_true', or None."
-            )
+            downsample_maps = energy_true_maps + irf_maps
 
-        copy_maps = list(set(all_maps).difference(set(downsample_maps)))
+        copy_maps = [key for key in all_maps if key not in downsample_maps]
 
         kwargs = {
             "gti": self.gti,
