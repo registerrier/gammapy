@@ -1101,6 +1101,46 @@ class MapDataset(Dataset):
         dataset.stack(self, nan_to_num=nan_to_num)
         return dataset
 
+    def _stack_exposure(self, other, nan_to_num):
+        """Stack exposure in place."""
+        if not (self.exposure and other.exposure):
+            return
+
+        mask_image = other.mask_safe_image
+        self.exposure.stack(other.exposure, weights=mask_image, nan_to_num=nan_to_num)
+
+        # TODO: check whether this can be improved e.g. handling this in GTI
+        livetime = other.exposure.meta.get("livetime")
+        if livetime is None or not np.any(mask_image):
+            return
+        current = self.exposure.meta.get("livetime")
+        self.exposure.meta["livetime"] = (
+            livetime.copy() if current is None else current + livetime
+        )
+
+    def _stack_masks(self, other):
+        """Stack dataset masks in place."""
+        if self.mask_safe and other.mask_safe:
+            self.mask_safe.stack(other.mask_safe)
+
+        if self.mask_fit and other.mask_fit:
+            self.mask_fit.stack(other.mask_fit)
+        elif other.mask_fit:
+            self.mask_fit = other.mask_fit.copy()
+
+    def _stack_metadata_and_gti(self, other):
+        if self.gti and other.gti:
+            self.gti.stack(other.gti)
+            self.gti = self.gti.union()
+
+        if self.meta_table and other.meta_table:
+            self.meta_table = hstack_columns(self.meta_table, other.meta_table)
+        elif other.meta_table:
+            self.meta_table = other.meta_table.copy()
+
+        if self.meta and other.meta:
+            self.meta.stack(other.meta)
+
     def stack(self, other, nan_to_num=True):
         r"""Stack another dataset in place. The original dataset is modified.
 
@@ -1157,19 +1197,7 @@ class MapDataset(Dataset):
                 other.counts, weights=other.mask_safe, nan_to_num=nan_to_num
             )
 
-        if self.exposure and other.exposure:
-            self.exposure.stack(
-                other.exposure, weights=other.mask_safe_image, nan_to_num=nan_to_num
-            )
-            # TODO: check whether this can be improved e.g. handling this in GTI
-
-            if "livetime" in other.exposure.meta and np.any(other.mask_safe_image):
-                if "livetime" in self.exposure.meta:
-                    self.exposure.meta["livetime"] += other.exposure.meta["livetime"]
-                else:
-                    self.exposure.meta["livetime"] = other.exposure.meta[
-                        "livetime"
-                    ].copy()
+        self._stack_exposure(other, nan_to_num)
 
         if self.stat_type == "cash":
             if self.background and other.background:
@@ -1187,25 +1215,9 @@ class MapDataset(Dataset):
         if self.edisp and other.edisp:
             self.edisp.stack(other.edisp, weights=other.mask_safe_edisp)
 
-        if self.mask_safe and other.mask_safe:
-            self.mask_safe.stack(other.mask_safe)
+        self._stack_masks(other)
 
-        if self.mask_fit and other.mask_fit:
-            self.mask_fit.stack(other.mask_fit)
-        elif other.mask_fit:
-            self.mask_fit = other.mask_fit.copy()
-
-        if self.gti and other.gti:
-            self.gti.stack(other.gti)
-            self.gti = self.gti.union()
-
-        if self.meta_table and other.meta_table:
-            self.meta_table = hstack_columns(self.meta_table, other.meta_table)
-        elif other.meta_table:
-            self.meta_table = other.meta_table.copy()
-
-        if self.meta and other.meta:
-            self.meta.stack(other.meta)
+        self._stack_metadata_and_gti(other)
 
     def residuals(self, method="diff", **kwargs):
         """Compute residuals map.
