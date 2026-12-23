@@ -2115,18 +2115,10 @@ class MapDataset(Dataset):
             Downsampled map dataset.
         """
 
-        def downsample_or_copy(downsample_maps, factor, axis_name, maps_options):
-            for key in downsample_maps:
-                map_, options = getattr(self, key), maps_options[key]
-                result = {}
-                if map_ is not None:
-                    result[key] = map_.downsample(
-                        factor=factor, axis_name=axis_name, **options
-                    )
-                else:
-                    result[key] = map_.copy()
+        def filter_missing_maps(map_list):
+            return [_ for _ in map_list if getattr(self, _) is not None]
 
-        _maps_options = {
+        downsample_options = {
             "counts": {"preserve_counts": True, "weights": self.mask_safe},
             "background": {"preserve_counts": True, "weights": self.mask_safe},
             "exposure": {"preserve_counts": False},
@@ -2136,29 +2128,33 @@ class MapDataset(Dataset):
             "mask_fit": {"preserve_counts": False},
         }
 
+        energy_maps = filter_missing_maps(
+            ["counts", "background", "mask_safe", "mask_fit"]
+        )
+        energy_true_maps = filter_missing_maps(["exposure"])
+        irf_maps = filter_missing_maps(["edisp", "psf"])
+
+        if self.stat_type not in ["cash", "cstat"]:
+            energy_maps.remove("background")
+
+        all_maps = energy_maps + energy_true_maps + irf_maps
+
         if axis_name is None:
-            downsample_maps = [
-                "counts",
-                "background",
-                "exposure",
-                "mask_safe",
-                "mask_fit",
-            ]
+            downsample_maps = energy_maps + energy_true_maps
         elif axis_name == "energy":
-            downsample_maps = ["counts", "background", "mask_safe", "mask_fit"]
+            downsample_maps = energy_maps
             if isinstance(self.edisp, EDispKernelMap):
                 downsample_maps.append("edisp")
-                _maps_options["edisp"] = {"weights": self.mask_safe_edisp}
+                downsample_options["edisp"] = {"weights": self.mask_safe_edisp}
         elif axis_name == "energy_true":
-            downsample_maps = ["exposure", "edisp", "psf"]
+            downsample_maps = energy_true_maps
         else:
             raise ValueError(
                 f"Invalid 'axis_name': {axis_name}. "
                 "Possible options are: 'energy', 'energy_true', or None."
             )
 
-        if self.stat_type == "wstat":
-            downsample_maps.remove("background")
+        copy_maps = list(set(all_maps).difference(set(downsample_maps)))
 
         kwargs = {
             "gti": self.gti,
@@ -2166,8 +2162,12 @@ class MapDataset(Dataset):
             "meta_table": self.meta_table,
         }
 
-        results = downsample_or_copy(downsample_maps, factor, None, _maps_options)
-        kwargs.update(results)
+        for key in downsample_maps:
+            map_, options = getattr(self, key), downsample_options[key]
+            kwargs[key] = map_.downsample(factor=factor, axis_name=axis_name, **options)
+
+        for key in copy_maps:
+            kwargs[key] = getattr(self, key).copy()
 
         return self.__class__(**kwargs)
 
