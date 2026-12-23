@@ -1113,10 +1113,8 @@ class MapDataset(Dataset):
         livetime = other.exposure.meta.get("livetime")
         if livetime is None or not np.any(mask_image):
             return
-        current = self.exposure.meta.get("livetime")
-        self.exposure.meta["livetime"] = (
-            livetime.copy() if current is None else current + livetime
-        )
+        current = self.exposure.meta.get("livetime", 0.0)
+        self.exposure.meta["livetime"] = current + livetime
 
     def _stack_masks(self, other):
         """Stack dataset masks in place."""
@@ -1129,6 +1127,7 @@ class MapDataset(Dataset):
             self.mask_fit = other.mask_fit.copy()
 
     def _stack_metadata_and_gti(self, other):
+        """Stack metadata and gti in place."""
         if self.gti and other.gti:
             self.gti.stack(other.gti)
             self.gti = self.gti.union()
