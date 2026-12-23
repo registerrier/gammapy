@@ -2096,8 +2096,22 @@ class MapDataset(Dataset):
     def downsample(self, factor, axis_name=None, name=None):
         """Downsample map dataset.
 
+        If `axis_name` is `None`, downsampling is applied to all maps on both spatial axes.
+        The spatial dimensions must be a multiplier of `factor` along both axes.
         The `~gammapy.irf.PSFMap` and `~gammapy.irf.EDispKernelMap` spatial axes are\
         not downsampled, as they follow a separate spatial geometry.
+
+        If  `axis_name == 'energy'`, downsampling is applied along the reconstructed
+        energy axis of data maps. `counts`, `background` and both `mask_safe` and `mask_fit` are
+        downsampled. If `edisp` is a `~gammapy.irf.EDispKernelMap`, it will be
+        downsampled along the `'energy'` axis. The size of the `'energy'` axis
+        must be a multiplier of `factor`.
+
+        If  `axis_name == 'energy_true'`, downsampling is applied along the true
+        energy axis of IRF maps. `exposure`, `edisp` and `psf` will be
+        downsampled along their `'energy_true'` axis. The size of the axis
+        must be a multiplier of `factor`.
+
 
         Parameters
         ----------
